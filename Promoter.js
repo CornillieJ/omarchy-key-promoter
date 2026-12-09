@@ -239,11 +239,13 @@ function isLauncherScope(unitName) {
 
 // Process scan lines "<etimes> <tag> <args>": young omarchy-* scripts
 // (screenshots, the color picker, lock...) that have no window or layer of
-// their own. With `shellOnly`, only processes tagged "shell" count, i.e.
+// their own, and TUI apps launched from the menu into a generic terminal
+// window. With `shellOnly`, only processes tagged "shell" count, i.e.
 // those whose environment shows the shell (not a keybinding) started them.
 function matchProcesses(binds, psOutput, maxAgeSeconds, shellOnly) {
   var lines = String(psOutput || "").split("\n")
-  var young = {}
+  var youngCmd = {}
+  var youngProcs = {}
   for (var i = 0; i < lines.length; i++) {
     var m = /^\s*(\d+)\s+(\S+)\s+(.*)$/.exec(lines[i])
     if (!m) continue
@@ -252,13 +254,21 @@ function matchProcesses(binds, psOutput, maxAgeSeconds, shellOnly) {
     var tokens = stripWrappers(shellSplit(m[3]))
     for (var t = 0; t < tokens.length && t < 3; t++) {
       var name = basename(tokens[t])
-      if (name.indexOf("omarchy-") === 0) { young[name] = true; break }
+      if (name.indexOf("omarchy-") === 0) { youngCmd[name] = true; break }
+      if (t === 0) youngProcs[name] = true
     }
   }
   var found = []
   for (var b = 0; b < binds.length; b++) {
     var s = binds[b].sig
-    if (s && s.kind === "cmd" && young[s.cmd]) found.push({ score: 1, bind: binds[b] })
+    if (!s) continue
+    if (s.kind === "cmd" && youngCmd[s.cmd]) { found.push({ score: 1, bind: binds[b] }); continue }
+    if (s.kind === "tui") {
+      // s.value is like "org.omarchy.cliamp"; the process name is the last segment.
+      var bps = String(s.value).split(".")
+      var app = bps[bps.length - 1]
+      if (app && youngProcs[app]) found.push({ score: 1, bind: binds[b] })
+    }
   }
   return pick(found)
 }
